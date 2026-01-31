@@ -10,8 +10,10 @@
   let mediaRecorder = null;
   let audioContext = null;
   let isPTT = false;
+  let useServerVad = false;
   let sessionActive = false;
   let currentAssistantEl = null;
+  let currentAssistantText = '';
   let reconnectAttempts = 0;
   let userStopped = false;
   const MAX_RECONNECT = 3;
@@ -58,7 +60,11 @@
     const div = document.createElement('div');
     div.className = `message ${role}`;
     div.setAttribute('role', 'article');
-    div.textContent = text;
+    if (role === 'assistant' && window.renderSimpleMarkdown) {
+      div.innerHTML = window.renderSimpleMarkdown(text);
+    } else {
+      div.textContent = text;
+    }
     messagesEl.appendChild(div);
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
@@ -86,7 +92,8 @@
     ws.onopen = () => {
       reconnectAttempts = 0;
       setStatus('listening', '聞いています');
-      ws.send(JSON.stringify({ type: 'audio', mode: isPTT ? 'ptt' : 'vad' }));
+      const mode = useServerVad ? 'server_vad' : (isPTT ? 'ptt' : 'vad');
+      ws.send(JSON.stringify({ type: 'audio', mode }));
       if (isPTT) {
         startPTT(stream);
       } else {
@@ -110,25 +117,36 @@
             if (msg.text) addMessage('user', msg.text);
             setStatus('processing', '処理中...');
             break;
-          case 'llm_chunk':
-            showThinking(false);
-            setStatus('speaking', '応答中');
-            if (currentAssistantEl) {
-              currentAssistantEl.textContent += msg.text;
-            } else {
-              const div = document.createElement('div');
-              div.className = 'message assistant';
-              div.setAttribute('role', 'article');
-              div.textContent = msg.text;
-              messagesEl.appendChild(div);
-              currentAssistantEl = div;
-            }
-            messagesEl.scrollTop = messagesEl.scrollHeight;
-            break;
-          case 'thinking':
-            showThinking(true);
-            setStatus('processing', '考え中...');
-            currentAssistantEl = null;
+            case 'llm_chunk':
+              showThinking(false);
+              setStatus('speaking', '応答中');
+              currentAssistantText += msg.text || '';
+              if (currentAssistantEl) {
+                currentAssistantEl.innerHTML = window.renderSimpleMarkdown
+                  ? window.renderSimpleMarkdown(currentAssistantText)
+                  : currentAssistantText;
+              } else {
+                const div = document.createElement('div');
+                div.className = 'message assistant';
+                div.setAttribute('role', 'article');
+                div.innerHTML = window.renderSimpleMarkdown
+                  ? window.renderSimpleMarkdown(currentAssistantText)
+                  : currentAssistantText;
+                messagesEl.appendChild(div);
+                currentAssistantEl = div;
+              }
+              messagesEl.scrollTop = messagesEl.scrollHeight;
+              break;
+            case 'tts_config':
+              if (msg.sample_rate && audioPlayer) {
+                audioPlayer.sampleRate = msg.sample_rate;
+              }
+              break;
+            case 'thinking':
+              showThinking(true);
+              setStatus('processing', '考え中...');
+              currentAssistantEl = null;
+              currentAssistantText = '';
             if (window.FillerAudio && audioContext) {
               window.FillerAudio.play(audioContext);
             }
@@ -178,6 +196,15 @@
       audioPlayer = new AudioPlayer(22050);
       await audioPlayer.init();
 
+      if (window.VUMeter && $('vu-meter') && audioContext) {
+        const source = audioContext.createMediaStreamSource(stream);
+        const analyser = audioContext.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+        window._vuMeter = new window.VUMeter(analyser, $('vu-meter'));
+        window._vuMeter.start();
+      }
+
       sessionActive = true;
       connectWebSocket(stream);
       showToast('接続しました', 'success');
@@ -206,10 +233,15 @@
       );
       vad.start();
     } catch (err) {
-      console.warn('Web VAD failed, fallback to PTT:', err);
+      console.warn('Web VAD failed, fallback to PTT with server VAD:', err);
       isPTT = true;
+      useServerVad = true;
       pttControl?.classList.remove('hidden');
-      document.querySelector('input[value="ptt"]').checked = true;
+      const pttRadio = document.querySelector('input[value="ptt"]');
+      if (pttRadio) pttRadio.checked = true;
+      if (ws?.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'audio', mode: 'server_vad' }));
+      }
       startPTT(stream);
     }
   }
@@ -283,6 +315,8 @@
     vad?.destroy?.();
     vad = null;
     mediaRecorder = null;
+    window._vuMeter?.stop();
+    window._vuMeter = null;
     audioPlayer?.stop();
     if (ws?.readyState === WebSocket.OPEN) ws.close();
     ws = null;
@@ -298,12 +332,69 @@
     radio.onchange = () => {
       isPTT = radio.value === 'ptt';
       if (sessionActive && ws?.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: 'audio', mode: isPTT ? 'ptt' : 'vad' }));
+        ws.send(JSON.stringify({ type: 'audio', mode: useServerVad ? 'server_vad' : (isPTT ? 'ptt' : 'vad') }));
       }
     };
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') stopSession();
+    if (e.key === 'Escape') {
+      if ($('settings-panel')?.classList.contains('hidden')) {
+        stopSession();
+      } else {
+        $('settings-panel').classList.add('hidden');
+      }
+    }
+    if (e.key === ' ' && isPTT && sessionActive && !e.target.matches('input, button')) {
+      e.preventDefault();
+      if (pttBtn) pttBtn.dispatchEvent(new MouseEvent('mousedown'));
+    }
   });
+  document.addEventListener('keyup', (e) => {
+    if (e.key === ' ' && isPTT && sessionActive && !e.target.matches('input, button')) {
+      e.preventDefault();
+      if (pttBtn) pttBtn.dispatchEvent(new MouseEvent('mouseup'));
+    }
+  });
+
+  $('settings-btn')?.addEventListener('click', async () => {
+    const panel = $('settings-panel');
+    const content = $('settings-content');
+    panel.classList.remove('hidden');
+    $('settings-btn')?.setAttribute('aria-expanded', 'true');
+    try {
+      const r = await fetch('/api/settings');
+      const s = await r.json();
+      content.innerHTML = `
+        <p><strong>終了ワード:</strong> ${(s.end_phrases || []).join(', ')}</p>
+        <p><strong>無音検知時間:</strong> ${s.silence_duration_ms || 1000}ms</p>
+        <p><strong>最大音声長:</strong> ${s.max_audio_bytes || 960000} バイト</p>
+        <p><a href="/profiler.html" target="_blank">プロファイリング画面を開く</a></p>
+      `;
+    } catch (_) {
+      content.innerHTML = '<p>設定の取得に失敗しました</p>';
+    }
+    $('settings-close')?.focus();
+  });
+  $('settings-close')?.addEventListener('click', () => {
+    $('settings-panel')?.classList.add('hidden');
+    $('settings-btn')?.setAttribute('aria-expanded', 'false');
+  });
+
+  $('theme-btn')?.addEventListener('click', () => {
+    document.body.classList.toggle('theme-light');
+    const isLight = document.body.classList.contains('theme-light');
+    $('theme-btn').textContent = isLight ? '☀' : '🌙';
+    $('theme-btn').setAttribute('aria-label', isLight ? 'ダークモードへ' : 'ライトモードへ');
+    try {
+      localStorage.setItem('theme', isLight ? 'light' : 'dark');
+    } catch (_) {}
+  });
+  try {
+    if (localStorage.getItem('theme') === 'light') {
+      document.body.classList.add('theme-light');
+      $('theme-btn').textContent = '☀';
+      $('theme-btn')?.setAttribute('aria-label', 'ダークモードへ');
+    }
+  } catch (_) {}
 })();

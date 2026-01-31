@@ -4,7 +4,7 @@
  */
 class AudioPlayer {
   constructor(sampleRate = 22050) {
-    this.sampleRate = sampleRate;
+    this._sampleRate = sampleRate;
     this.ctx = null;
     this.jitterBuffer = [];
     this.jitterMs = 20;
@@ -64,7 +64,7 @@ class AudioPlayer {
     const float32 = this._bytesToFloat32(new Uint8Array(binaryBytes));
     const smoothed = this._applyCrossfade(float32);
 
-    const buffer = this.ctx.createBuffer(1, smoothed.length, this.sampleRate);
+    const buffer = this.ctx.createBuffer(1, smoothed.length, this._sampleRate);
     buffer.getChannelData(0).set(smoothed);
 
     const source = this.ctx.createBufferSource();
@@ -94,6 +94,9 @@ class AudioPlayer {
     this.scheduledAt = 0;
     this.playing = false;
   }
+
+  get sampleRate() { return this._sampleRate; }
+  set sampleRate(v) { this._sampleRate = v; }
 }
 
 window.AudioPlayer = AudioPlayer;

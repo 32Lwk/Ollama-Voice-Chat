@@ -42,7 +42,11 @@ mkdir -p models/ja_JP
 # 例: ja_JP-medium.onnx と ja_JP-medium.onnx.json を models/ja_JP/ に配置
 ```
 
-### 4. 起動
+### 4. 環境変数（オプション）
+
+`.env` または環境変数で設定可能: `OLLAMA_MODEL`, `OLLAMA_BASE_URL`, `END_PHRASES`, `SILENCE_DURATION_MS`, `CORS_ORIGINS`
+
+### 5. 起動
 
 ```bash
 cd "ollama chat"
@@ -90,6 +94,13 @@ cargo build --release
 ```
 
 ビルド後、Python は自動的に Rust バイナリを検出して使用します。
+
+## Docker
+
+```bash
+docker-compose up --build
+# ホストのOllamaに接続: OLLAMA_BASE_URL=http://host.docker.internal:11434
+```
 
 ## プロジェクト構造
 

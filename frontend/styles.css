@@ -97,11 +97,27 @@ body {
   }
 }
 
+/* Theme */
+body.theme-light {
+  --bg: #f6f8fa;
+  --surface: #ffffff;
+  --surface-hover: #f3f4f6;
+  --accent: #238636;
+  --accent-hover: #2ea043;
+  --highlight: #cf222e;
+  --text: #1f2328;
+  --text-muted: #656d76;
+  --border: #d0d7de;
+  --gradient-start: #eaeef2;
+  --gradient-end: #f6f8fa;
+}
+
 /* Status bar */
 .status-bar {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  flex-wrap: wrap;
   padding: 0.5rem 0.75rem;
   background: var(--surface);
   border-radius: 8px;
@@ -122,6 +138,47 @@ body {
 .status-dot.processing { background: #d29922; animation: pulse 0.8s ease-in-out infinite; }
 .status-dot.speaking { background: #58a6ff; animation: pulse 1s ease-in-out infinite; }
 .status-dot.error { background: var(--highlight); }
+
+.vu-meter {
+  width: 60px;
+  height: 6px;
+  border-radius: 3px;
+  margin-left: auto;
+}
+.icon-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.25rem 0.5rem;
+  cursor: pointer;
+  font-size: 1rem;
+  color: var(--text-muted);
+}
+.icon-btn:hover { color: var(--text); }
+
+/* Settings panel */
+.settings-panel {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.5rem;
+  z-index: 150;
+  max-width: 400px;
+  width: 90%;
+}
+.settings-panel.hidden { display: none; }
+.settings-panel h3 { margin: 0 0 1rem; }
+#settings-content { margin-bottom: 1rem; font-size: 0.9rem; }
+#settings-close { padding: 0.5rem 1rem; cursor: pointer; }
+
+/* Markdown in messages */
+.message pre { background: var(--bg); padding: 0.5rem; border-radius: 4px; overflow-x: auto; }
+.message code { background: var(--bg); padding: 0.1em 0.3em; border-radius: 3px; font-size: 0.9em; }
+.message strong { font-weight: 600; }
 
 @keyframes pulse {
   0%, 100% { opacity: 1; }

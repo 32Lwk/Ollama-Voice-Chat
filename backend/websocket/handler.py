@@ -2,14 +2,30 @@
 import asyncio
 import json
 from asyncio import Task
+from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
 from backend.config import END_PHRASES, TARGET_SAMPLE_RATE
+from backend.logger import get_logger
 from backend.services.profiler import profile_stt, profile_llm, profile_tts
 from backend.services.llm import extract_emotion_from_text, emotion_to_tts_params, LLMService
 from backend.services.memory import MemoryManager
 from backend.services.stt import STTService
 from backend.services.tts import TTSService
+
+
+log = get_logger("handler")
+_executor = ThreadPoolExecutor(max_workers=2)
+
+
+def _user_facing_error(e: Exception) -> str:
+    """Convert internal errors to user-friendly messages."""
+    msg = str(e).lower()
+    if "connection" in msg or "connect" in msg or "refused" in msg:
+        return "Ollama が起動していません。`ollama serve` を実行してください。"
+    if "not found" in msg or "404" in msg:
+        return "Ollama モデルが見つかりません。`ollama pull <model>` でモデルを取得してください。"
+    return str(e)
 
 
 def is_end_phrase(text: str) -> bool:
@@ -49,15 +65,32 @@ class VoiceChatHandler:
         await self.send_json({"type": "interrupt_ack"})
 
     async def handle_audio_control(self, data: dict):
-        self._use_server_vad = data.get("mode") == "vad"
+        mode = data.get("mode", "vad")
+        self._use_server_vad = mode == "server_vad"
 
     async def process_audio(self, audio_bytes: bytes):
-        """Process audio: STT -> check end -> LLM -> TTS -> stream."""
+        """Process audio: optional VAD extraction -> STT -> check end -> LLM -> TTS -> stream."""
+        to_transcribe = audio_bytes
+        if self._use_server_vad and len(audio_bytes) > 16000:  # > 1 sec at 16kHz
+            try:
+                from backend.services.vad import VADService
+                vad = VADService()
+                segments = vad.get_speech_segments(audio_bytes, TARGET_SAMPLE_RATE)
+                if segments:
+                    to_transcribe = b"".join(segments)
+            except Exception as e:
+                log.warning("Server VAD failed, using full audio: %s", e)
+
+        loop = asyncio.get_event_loop()
         try:
             with profile_stt():
-                text = self.stt.transcribe(audio_bytes, TARGET_SAMPLE_RATE)
+                text = await loop.run_in_executor(
+                    _executor,
+                    lambda: self.stt.transcribe(to_transcribe, TARGET_SAMPLE_RATE),
+                )
         except Exception as e:
-            await self.send_json({"type": "error", "message": str(e)})
+            log.exception("STT failed")
+            await self.send_json({"type": "error", "message": _user_facing_error(e)})
             return
 
         if not text.strip():
@@ -94,6 +127,10 @@ class VoiceChatHandler:
             if partial:
                 self.memory.append("assistant", partial, interrupted=True)
             return
+        except Exception as e:
+            log.exception("LLM failed")
+            await self.send_json({"type": "error", "message": _user_facing_error(e)})
+            return
 
         response_text = "".join(full_response)
         cleaned_text, emotion = extract_emotion_from_text(response_text)
@@ -103,6 +140,7 @@ class VoiceChatHandler:
         self.memory.append("assistant", response_text, interrupted=False)
 
         tts_params = emotion_to_tts_params(emotion)
+        await self.send_json({"type": "tts_config", "sample_rate": self.tts.sample_rate})
 
         async def run_tts():
             with profile_tts(0) as add_chunk:

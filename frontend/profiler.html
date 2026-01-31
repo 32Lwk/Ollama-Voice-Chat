@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>Profiler - Ollama Voice Chat</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div style="max-width: 600px; margin: 2rem auto; padding: 1rem;">
+    <h1>プロファイリング</h1>
+    <p><a href="/">← チャットに戻る</a></p>
+    <div id="stats" style="margin-top: 1rem; font-family: monospace; font-size: 0.9rem;"></div>
+    <button id="refresh" style="margin-top: 1rem;">更新</button>
+  </div>
+  <script>
+    async function load() {
+      try {
+        const r = await fetch('/api/profiler/stats');
+        const s = await r.json();
+        const el = document.getElementById('stats');
+        el.innerHTML = `
+          <p><strong>STT:</strong> 平均 ${s.stt?.avg_ms?.toFixed(1) ?? '-'} ms (${s.stt?.count ?? 0} 回)</p>
+          <p><strong>LLM 初回チャンク:</strong> 平均 ${s.llm?.first_chunk_avg_ms?.toFixed(1) ?? '-'} ms</p>
+          <p><strong>LLM 合計:</strong> 平均 ${s.llm?.total_avg_ms?.toFixed(1) ?? '-'} ms (${s.llm?.count ?? 0} 回)</p>
+          <p><strong>TTS:</strong> 平均 ${s.tts?.avg_ms?.toFixed(1) ?? '-'} ms (${s.tts?.avg_chunks?.toFixed(1) ?? '-'} チャンク平均, ${s.tts?.count ?? 0} 回)</p>
+        `;
+      } catch (e) {
+        document.getElementById('stats').textContent = '取得失敗: ' + e.message;
+      }
+    }
+    load();
+    document.getElementById('refresh').onclick = load;
+    setInterval(load, 5000);
+  </script>
+</body>
+</html>

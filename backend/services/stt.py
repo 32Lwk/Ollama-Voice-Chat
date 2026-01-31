@@ -1,5 +1,5 @@
 """Speech-to-Text service with pluggable backends (faster-whisper or Rust)."""
-from typing import Iterator
+from typing import Iterator, Optional
 
 from backend.config import TARGET_SAMPLE_RATE
 from backend.services.stt_backends import STTBackend, get_stt_backend
@@ -8,7 +8,7 @@ from backend.services.stt_backends import STTBackend, get_stt_backend
 class STTService:
     """Stateless STT service. Uses best available backend."""
 
-    def __init__(self, backend: STTBackend | None = None):
+    def __init__(self, backend: Optional[STTBackend] = None):
         self._backend = backend or get_stt_backend()
 
     def transcribe(self, audio_bytes: bytes, sample_rate: int = TARGET_SAMPLE_RATE) -> str:

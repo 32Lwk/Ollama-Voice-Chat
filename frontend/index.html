@@ -22,6 +22,9 @@
     <div class="status-bar" role="status" aria-live="polite">
       <span class="status-dot" id="status-dot"></span>
       <span id="status-text">接続中...</span>
+      <canvas id="vu-meter" class="vu-meter" width="120" height="8" aria-hidden="true"></canvas>
+      <button id="settings-btn" class="icon-btn" aria-label="設定">⚙</button>
+      <button id="theme-btn" class="icon-btn" aria-label="テーマ切替">🌙</button>
     </div>
     <div class="chat-container">
       <div id="messages" role="log" aria-live="polite"></div>
@@ -43,9 +46,17 @@
     </div>
   </div>
 
+  <div id="settings-panel" class="settings-panel hidden" role="dialog" aria-label="設定">
+    <h3>設定</h3>
+    <div id="settings-content"></div>
+    <button id="settings-close">閉じる</button>
+  </div>
+
   <div id="toast-container" class="toast-container" aria-live="assertive"></div>
 
   <script src="vad-bridge.js"></script>
+  <script src="vu-meter.js"></script>
+  <script src="markdown.js"></script>
   <script src="audio-player.js"></script>
   <script src="filler-audio.js"></script>
   <script src="app.js"></script>
