@@ -1,0 +1,77 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WebSocket Messages",
+  "description": "Client-Server message types for Ollama Voice Chat",
+  "definitions": {
+    "ClientToServer": {
+      "oneOf": [
+        { "$ref": "#/definitions/AudioControl" },
+        { "$ref": "#/definitions/AudioBinary" },
+        { "$ref": "#/definitions/Interrupt" }
+      ]
+    },
+    "AudioControl": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "audio" },
+        "mode": { "enum": ["vad", "ptt"] }
+      },
+      "required": ["type"]
+    },
+    "Interrupt": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "interrupt" }
+      },
+      "required": ["type"]
+    },
+    "ServerToClient": {
+      "oneOf": [
+        { "$ref": "#/definitions/SttInterim" },
+        { "$ref": "#/definitions/SttFinal" },
+        { "$ref": "#/definitions/LlmChunk" },
+        { "$ref": "#/definitions/Error" },
+        { "$ref": "#/definitions/Thinking" }
+      ]
+    },
+    "SttInterim": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "stt_interim" },
+        "text": { "type": "string" }
+      },
+      "required": ["type", "text"]
+    },
+    "SttFinal": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "stt_final" },
+        "text": { "type": "string" }
+      },
+      "required": ["type", "text"]
+    },
+    "LlmChunk": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "llm_chunk" },
+        "text": { "type": "string" }
+      },
+      "required": ["type", "text"]
+    },
+    "Thinking": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "thinking" }
+      },
+      "required": ["type"]
+    },
+    "Error": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "error" },
+        "message": { "type": "string" }
+      },
+      "required": ["type", "message"]
+    }
+  }
+}

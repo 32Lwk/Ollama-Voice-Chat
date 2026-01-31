@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+venv/
+.venv/
+*.onnx
+*.onnx.json
+models/*.onnx
+models/*.onnx.json
+!models/.gitkeep
+rust/**/target/

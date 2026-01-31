@@ -1,0 +1,8 @@
+[package]
+name = "whisper-stt"
+version = "0.1.0"
+edition = "2021"
+description = "Whisper STT for Ollama Voice Chat - reads WAV from stdin, outputs text to stdout"
+
+[dependencies]
+whisper-rs = "0.15"
